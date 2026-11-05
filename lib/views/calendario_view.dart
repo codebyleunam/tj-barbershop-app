@@ -1,0 +1,356 @@
+import 'package:flutter/material.dart';
+
+import '../controllers/calendar_manager.dart';
+import '../models/barber/barber_model.dart';
+import '../models/booking/orario_slot.dart';
+import '../models/booking/servizio_service.dart';
+import '../models/client/client_model.dart';
+import '../theme/app_theme.dart';
+import 'widgets/app_background.dart';
+import 'widgets/primary_button.dart';
+import 'widgets/responsive_body.dart';
+import 'widgets/step_label.dart';
+
+/// PASSO 3: calendario, fasce orarie e conferma della prenotazione.
+/// Su telefono: calendario sopra e orari sotto.
+/// Su schermi larghi: calendario a sinistra e orari a destra.
+class CalendarioView extends StatefulWidget {
+  final ClientModel client;
+  final ServizioItem servizio;
+
+  const CalendarioView({
+    super.key,
+    required this.client,
+    required this.servizio,
+  });
+
+  @override
+  State<CalendarioView> createState() => _CalendarioViewState();
+}
+
+class _CalendarioViewState extends State<CalendarioView> {
+  // Un CalendarManager per ogni giorno. È static: gli orari già prenotati
+  // restano memorizzati anche tornando all'inizio per una nuova prenotazione.
+  static final Map<String, CalendarManager> _managers = {};
+
+  late final DateTime _oggi;
+  late DateTime _giorno;
+  OrarioSlot? _slot;
+  String _barbiere = BarberService.barbieri.first.nome;
+
+  @override
+  void initState() {
+    super.initState();
+    final n = DateTime.now();
+    _oggi = DateTime(n.year, n.month, n.day);
+    _giorno = _oggi;
+  }
+
+  // Un manager per ogni giorno E per ogni barbiere: le agende sono separate.
+  CalendarManager _managerPer(DateTime g, String barbiere) {
+    final chiave = '${g.year}-${g.month}-${g.day}-$barbiere';
+    return _managers.putIfAbsent(chiave, () => CalendarManager(g));
+  }
+
+  String _formatOrario(DateTime dt) =>
+      '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _conferma() async {
+    final slot = _slot;
+    if (slot == null) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final loc = MaterialLocalizations.of(context);
+
+    final ok = _managerPer(_giorno, _barbiere).prenotaSlot(slot.dataOra);
+    if (!ok) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Orario non più disponibile. Scegline un altro.'),
+        ),
+      );
+      setState(() => _slot = null);
+      return;
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.cremaChiaro,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        icon: const Icon(Icons.check_circle, color: AppColors.oliva, size: 52),
+        title: const Text('Prenotazione confermata'),
+        content: Text(
+          '${widget.client.nomeCompleto}, ti aspettiamo\n'
+          '${loc.formatFullDate(slot.dataOra)} alle ${_formatOrario(slot.dataOra)}\n'
+          'con $_barbiere\n\n'
+          '${widget.servizio.nome} · € ${widget.servizio.prezzo.toStringAsFixed(2)}',
+          textAlign: TextAlign.center,
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+
+    // Torna alla schermata di benvenuto
+    navigator.popUntil((route) => route.isFirst);
+  }
+
+  Widget _titolo(String testo) => Text(
+        testo,
+        style: const TextStyle(
+          color: AppColors.inchiostro,
+          fontSize: 18,
+          fontWeight: FontWeight.bold,
+        ),
+      );
+
+  // Riepilogo scuro del servizio scelto
+  Widget _riepilogo() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.inchiostro,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.content_cut, color: AppColors.pesca),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              widget.servizio.nome,
+              style: const TextStyle(
+                color: AppColors.crema,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          Text(
+            '€ ${widget.servizio.prezzo.toStringAsFixed(2)}',
+            style: const TextStyle(
+              color: AppColors.pesca,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Scelta del barbiere: foto e nome
+  Widget _selezioneBarbiere() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _titolo('Scegli il barbiere'),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            for (final b in BarberService.barbieri)
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() {
+                    _barbiere = b.nome;
+                    _slot =
+                        null; // gli orari di un barbiere non valgono per l'altro
+                  }),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    margin: EdgeInsets.only(
+                      right: b == BarberService.barbieri.last ? 0 : 12,
+                    ),
+                    padding: const EdgeInsets.all(12),
+                    decoration: AppTheme.card(selected: _barbiere == b.nome),
+                    child: Row(
+                      children: [
+                        ClipOval(
+                          child: Image.asset(
+                            b.foto,
+                            width: 44,
+                            height: 44,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) =>
+                                const CircleAvatar(
+                              radius: 22,
+                              backgroundColor: AppColors.crema,
+                              child: Icon(
+                                Icons.person,
+                                color: AppColors.inchiostro,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            b.nome,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.inchiostro,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _sezioneCalendario() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _titolo('Scegli il giorno'),
+        const SizedBox(height: 12),
+        Container(
+          decoration: AppTheme.card(),
+          child: CalendarDatePicker(
+            initialDate: _giorno,
+            firstDate: _oggi,
+            lastDate: _oggi.add(const Duration(days: 60)),
+            onDateChanged: (d) => setState(() {
+              _giorno = DateTime(d.year, d.month, d.day);
+              _slot = null; // cambiando giorno l'orario scelto non vale più
+            }),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _sezioneOrari() {
+    final slots = _managerPer(_giorno, _barbiere).slotList;
+    final adesso = DateTime.now();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _titolo('Scegli l\'orario'),
+        const SizedBox(height: 12),
+        if (slots.isEmpty)
+          const Text(
+            'Nessun orario disponibile per questo giorno',
+            style: TextStyle(color: AppColors.testoSecondario),
+          )
+        else
+          LayoutBuilder(
+            builder: (context, box) {
+              final colonne = box.maxWidth >= 420 ? 4 : 3;
+
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: colonne,
+                  childAspectRatio: 2.3,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                ),
+                itemCount: slots.length,
+                itemBuilder: (context, index) {
+                  final OrarioSlot slot = slots[index];
+                  final selezionato = _slot?.dataOra == slot.dataOra;
+                  final libero =
+                      slot.disponibile && !slot.dataOra.isBefore(adesso);
+
+                  return ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      elevation: 0,
+                      padding: EdgeInsets.zero,
+                      backgroundColor: selezionato
+                          ? AppColors.inchiostro
+                          : AppColors.cremaChiaro,
+                      foregroundColor:
+                          selezionato ? AppColors.crema : AppColors.inchiostro,
+                      disabledBackgroundColor: AppColors.strisce,
+                      disabledForegroundColor: const Color(0xFFB5A59D),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(
+                          color: selezionato
+                              ? AppColors.inchiostro
+                              : AppColors.linea,
+                        ),
+                      ),
+                    ),
+                    onPressed:
+                        libero ? () => setState(() => _slot = slot) : null,
+                    child: Text(
+                      _formatOrario(slot.dataOra),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(title: const Text('GIORNO E ORARIO')),
+        body: ResponsiveBody(
+          maxWidth: 1000,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final largo = box.maxWidth >= 800;
+
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const StepLabel(corrente: 3, totale: 3),
+                    const SizedBox(height: 12),
+                    _riepilogo(),
+                    const SizedBox(height: 24),
+                    _selezioneBarbiere(),
+                    const SizedBox(height: 24),
+                    if (largo)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: _sezioneCalendario()),
+                          const SizedBox(width: 24),
+                          Expanded(child: _sezioneOrari()),
+                        ],
+                      )
+                    else ...[
+                      _sezioneCalendario(),
+                      const SizedBox(height: 24),
+                      _sezioneOrari(),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        bottomNavigationBar: PrimaryButton(
+          label: 'Conferma prenotazione',
+          onPressed: _slot == null ? null : _conferma,
+        ),
+      ),
+    );
+  }
+}
