@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "289968037911",
+    "project_id": "tj---barbershop",
+    "storage_bucket": "tj---barbershop.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:289968037911:android:960519ee46972476c4bc52",
+        "android_client_info": {
+          "package_name": "com.example.barber_booking"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCZO1pmVWibqbpy17Oo_h7ZLhHcglN1z3Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

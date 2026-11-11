@@ -8,7 +8,7 @@ class BarberModel {
 class BarberService {
   // Lista statica con tutti i barbieri
   static const List<BarberModel> barbieri = [
-    BarberModel(nome: 'Johnne', foto: 'lib/assets/johnne.png'),
-    BarberModel(nome: 'Jacopo', foto: 'lib/assets/jacopo.png'),
+    BarberModel(nome: 'Jhonne', foto: 'lib/assets/Jhonne.jpeg'),
+    BarberModel(nome: 'Jacopo', foto: 'lib/assets/Jacopo.jpeg'),
   ];
 }

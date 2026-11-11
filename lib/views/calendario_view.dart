@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../controllers/calendar_manager.dart';
 import '../models/barber/barber_model.dart';
+import '../models/barber/orari_negozio.dart'; // <-- NUOVO (vedi nota: se la classe sta dentro barber_model.dart, togli questa riga)
 import '../models/booking/orario_slot.dart';
 import '../models/booking/servizio_service.dart';
 import '../models/client/client_model.dart';
@@ -43,7 +44,14 @@ class _CalendarioViewState extends State<CalendarioView> {
     super.initState();
     final n = DateTime.now();
     _oggi = DateTime(n.year, n.month, n.day);
-    _giorno = _oggi;
+
+    // NUOVO: il giorno iniziale deve essere un giorno di apertura.
+    // Se oggi è domenica si parte da lunedì.
+    DateTime g = _oggi;
+    while (!OrariNegozio.isAperto(g)) {
+      g = DateTime(g.year, g.month, g.day + 1);
+    }
+    _giorno = g;
   }
 
   // Un manager per ogni giorno E per ogni barbiere: le agende sono separate.
@@ -222,7 +230,9 @@ class _CalendarioViewState extends State<CalendarioView> {
           child: CalendarDatePicker(
             initialDate: _giorno,
             firstDate: _oggi,
-            lastDate: _oggi.add(const Duration(days: 60)),
+            lastDate: DateTime(_oggi.year + 1, 12, 31), // un anno intero
+            // NUOVO: le domeniche (giorno di chiusura) non si possono selezionare
+            selectableDayPredicate: OrariNegozio.isAperto,
             onDateChanged: (d) => setState(() {
               _giorno = DateTime(d.year, d.month, d.day);
               _slot = null; // cambiando giorno l'orario scelto non vale più

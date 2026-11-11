@@ -1,6 +1,8 @@
+import '../models/barber/orari_negozio.dart'; // se la classe sta in barber_model.dart, importa quel file
 import '../models/booking/orario_slot.dart';
 
-/// Gestisce gli slot orari di UN giorno (dalle 09:00 alle 18:00, ogni 30 minuti).
+/// Gestisce gli slot orari di UN giorno (dalle 09:00 alle 18:00, ogni 30 minuti,
+/// escluso il pranzo 13:00-14:00 e la domenica).
 class CalendarManager {
   // Data attualmente selezionata
   DateTime _dataCorrente;
@@ -8,7 +10,7 @@ class CalendarManager {
   // Lista degli slot generati
   List<OrarioSlot> _slotDisponibili = [];
 
-  // Orari già prenotati (memorizzati in modo persistente)
+  // Orari già prenotati (restano in memoria finché l'app è aperta)
   final Set<DateTime> _slotPrenotati = {};
 
   CalendarManager(this._dataCorrente) {
@@ -21,10 +23,18 @@ class CalendarManager {
   // Restituisce una lista non modificabile per proteggere i dati
   List<OrarioSlot> get slotList => List.unmodifiable(_slotDisponibili);
 
-  /// Genera gli slot dalle 09:00 alle 18:00: l'ultimo inizia alle 17:30.
   void generaSlot() {
     _slotDisponibili = [];
-    for (int ora = 9; ora < 18; ora++) {
+
+    // Domenica: nessuno slot
+    if (!OrariNegozio.isAperto(_dataCorrente)) return;
+
+    for (int ora = OrariNegozio.ricezioneInizio;
+        ora < OrariNegozio.chiusura;
+        ora++) {
+      // Pausa pranzo: salta 13:00 e 13:30
+      if (OrariNegozio.isInPausa(ora)) continue;
+
       for (final minuti in [0, 30]) {
         final dataOra = DateTime(
           _dataCorrente.year,
