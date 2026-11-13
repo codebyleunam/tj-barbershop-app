@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../controllers/auth_service.dart';
+import 'admin_login_view.dart';
+import 'admin_view.dart';
 import 'client_view.dart';
 
 /// PASSO 0: benvenuto.
@@ -20,7 +23,7 @@ class OnboardingView extends StatelessWidget {
             final largo = box.maxWidth >= 800;
 
             final immagine = Image.asset(
-              'lib/assets/barber.png',
+              'lib/assets/barber.jpeg',
               fit: BoxFit.contain,
               errorBuilder: (context, error, stackTrace) => const Center(
                 child: Icon(
@@ -84,6 +87,23 @@ class OnboardingView extends StatelessWidget {
                             letterSpacing: 0.5,
                           ),
                         ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    // Ingresso provvisorio all'area del barbiere (da proteggere con login)
+                    TextButton(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => AuthService.loggato
+                                ? const AdminView()
+                                : const AdminLoginView(),
+                          ),
+                        );
+                      },
+                      child: const Text(
+                        'Area barbiere',
+                        style: TextStyle(color: AppColors.testoSecondario),
                       ),
                     ),
                   ],

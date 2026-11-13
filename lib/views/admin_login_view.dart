@@ -20,6 +20,7 @@ class _AdminLoginViewState extends State<AdminLoginView> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _nascondi = true;
+  bool _restaCollegato = true;
   bool _inCorso = false;
   String? _errore;
 
@@ -38,7 +39,11 @@ class _AdminLoginViewState extends State<AdminLoginView> {
       _errore = null;
     });
 
-    final errore = await AuthService.accedi(_email.text, _password.text);
+    final errore = await AuthService.accedi(
+      _email.text,
+      _password.text,
+      restaCollegato: _restaCollegato,
+    );
     if (!mounted) return;
 
     if (errore != null) {
@@ -112,9 +117,20 @@ class _AdminLoginViewState extends State<AdminLoginView> {
                         onPressed: () => setState(() => _nascondi = !_nascondi),
                       ),
                     ),
-                    validator: (v) =>
-                        (v == null || v.isEmpty) ? 'Inserisci la password' : null,
+                    validator: (v) => (v == null || v.isEmpty)
+                        ? 'Inserisci la password'
+                        : null,
                     onFieldSubmitted: (_) => _accedi(),
+                  ),
+                  const SizedBox(height: 8),
+                  CheckboxListTile(
+                    value: _restaCollegato,
+                    onChanged: (v) =>
+                        setState(() => _restaCollegato = v ?? true),
+                    title: const Text('Resta collegato'),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: AppColors.inchiostro,
                   ),
                   if (_errore != null) ...[
                     const SizedBox(height: 16),

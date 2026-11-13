@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../controllers/booking_repository.dart';
 import '../controllers/calendar_manager.dart';
 import '../models/barber/barber_model.dart';
-import '../models/barber/orari_negozio.dart'; // <-- NUOVO (vedi nota: se la classe sta dentro barber_model.dart, togli questa riga)
+import '../models/booking/booking_model.dart';
+import '../models/barber/orari_negozio.dart';
 import '../models/booking/orario_slot.dart';
 import '../models/booking/servizio_service.dart';
 import '../models/client/client_model.dart';
@@ -12,9 +14,8 @@ import 'widgets/primary_button.dart';
 import 'widgets/responsive_body.dart';
 import 'widgets/step_label.dart';
 
-/// PASSO 3: calendario, fasce orarie e conferma della prenotazione.
-/// Su telefono: calendario sopra e orari sotto.
-/// Su schermi larghi: calendario a sinistra e orari a destra.
+/// PASSO 3: barbiere, calendario, fasce orarie e conferma della prenotazione.
+/// Gli slot occupati arrivano dal BookingRepository (memoria ora, database poi).
 class CalendarioView extends StatefulWidget {
   final ClientModel client;
   final ServizioItem servizio;
@@ -30,34 +31,50 @@ class CalendarioView extends StatefulWidget {
 }
 
 class _CalendarioViewState extends State<CalendarioView> {
-  // Un CalendarManager per ogni giorno. È static: gli orari già prenotati
-  // restano memorizzati anche tornando all'inizio per una nuova prenotazione.
+  // Il CalendarManager ora serve solo a GENERARE gli slot di un giorno (9:00-17:30).
+  // Chi è occupato lo dice il repository.
   static final Map<String, CalendarManager> _managers = {};
 
   late final DateTime _oggi;
   late DateTime _giorno;
   OrarioSlot? _slot;
   String _barbiere = BarberService.barbieri.first.nome;
+  Set<String> _occupati = {}; // ID degli slot già presi (barbiere e giorno scelti)
 
   @override
   void initState() {
     super.initState();
     final n = DateTime.now();
     _oggi = DateTime(n.year, n.month, n.day);
-
-    // NUOVO: il giorno iniziale deve essere un giorno di apertura.
-    // Se oggi è domenica si parte da lunedì.
+    // Il giorno iniziale deve essere un giorno di apertura (se oggi è domenica, lunedì)
     DateTime g = _oggi;
     while (!OrariNegozio.isAperto(g)) {
       g = DateTime(g.year, g.month, g.day + 1);
     }
     _giorno = g;
+    _caricaOccupati();
   }
 
-  // Un manager per ogni giorno E per ogni barbiere: le agende sono separate.
-  CalendarManager _managerPer(DateTime g, String barbiere) {
-    final chiave = '${g.year}-${g.month}-${g.day}-$barbiere';
+  CalendarManager _managerPer(DateTime g) {
+    final chiave = '${g.year}-${g.month}-${g.day}';
     return _managers.putIfAbsent(chiave, () => CalendarManager(g));
+  }
+
+  /// Chiede al repository quali slot sono occupati per giorno e barbiere scelti.
+  Future<void> _caricaOccupati() async {
+    try {
+      final ids =
+          await BookingRepository.instance.idOccupati(_giorno, _barbiere);
+      if (!mounted) return;
+      setState(() => _occupati = ids);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Impossibile leggere gli orari. Controlla la connessione.'),
+        ),
+      );
+    }
   }
 
   String _formatOrario(DateTime dt) =>
@@ -71,14 +88,35 @@ class _CalendarioViewState extends State<CalendarioView> {
     final navigator = Navigator.of(context);
     final loc = MaterialLocalizations.of(context);
 
-    final ok = _managerPer(_giorno, _barbiere).prenotaSlot(slot.dataOra);
+    final prenotazione = BookingModel(
+      cliente: widget.client,
+      servizio: widget.servizio,
+      barbiere: _barbiere,
+      dataOra: slot.dataOra,
+    );
+
+    bool ok;
+    try {
+      ok = await BookingRepository.instance.crea(prenotazione);
+    } catch (_) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Prenotazione non riuscita. Controlla la connessione e riprova.'),
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
+
     if (!ok) {
       messenger.showSnackBar(
         const SnackBar(
-          content: Text('Orario non più disponibile. Scegline un altro.'),
+          content: Text('Orario appena occupato. Scegline un altro.'),
         ),
       );
       setState(() => _slot = null);
+      await _caricaOccupati();
       return;
     }
 
@@ -166,11 +204,13 @@ class _CalendarioViewState extends State<CalendarioView> {
             for (final b in BarberService.barbieri)
               Expanded(
                 child: GestureDetector(
-                  onTap: () => setState(() {
-                    _barbiere = b.nome;
-                    _slot =
-                        null; // gli orari di un barbiere non valgono per l'altro
-                  }),
+                  onTap: () {
+                    setState(() {
+                      _barbiere = b.nome;
+                      _slot = null; // gli orari di un barbiere non valgono per l'altro
+                    });
+                    _caricaOccupati();
+                  },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
                     margin: EdgeInsets.only(
@@ -230,13 +270,15 @@ class _CalendarioViewState extends State<CalendarioView> {
           child: CalendarDatePicker(
             initialDate: _giorno,
             firstDate: _oggi,
-            lastDate: DateTime(_oggi.year + 1, 12, 31), // un anno intero
-            // NUOVO: le domeniche (giorno di chiusura) non si possono selezionare
+            lastDate: DateTime(_oggi.year + 1, 12, 31), // fino a fine anno prossimo
             selectableDayPredicate: OrariNegozio.isAperto,
-            onDateChanged: (d) => setState(() {
-              _giorno = DateTime(d.year, d.month, d.day);
-              _slot = null; // cambiando giorno l'orario scelto non vale più
-            }),
+            onDateChanged: (d) {
+              setState(() {
+                _giorno = DateTime(d.year, d.month, d.day);
+                _slot = null; // cambiando giorno l'orario scelto non vale più
+              });
+              _caricaOccupati();
+            },
           ),
         ),
       ],
@@ -244,7 +286,7 @@ class _CalendarioViewState extends State<CalendarioView> {
   }
 
   Widget _sezioneOrari() {
-    final slots = _managerPer(_giorno, _barbiere).slotList;
+    final slots = _managerPer(_giorno).slotList;
     final adesso = DateTime.now();
 
     return Column(
@@ -275,8 +317,11 @@ class _CalendarioViewState extends State<CalendarioView> {
                 itemBuilder: (context, index) {
                   final OrarioSlot slot = slots[index];
                   final selezionato = _slot?.dataOra == slot.dataOra;
-                  final libero =
-                      slot.disponibile && !slot.dataOra.isBefore(adesso);
+
+                  // Occupato = il suo ID (data, ora, barbiere) è tra quelli presi
+                  final occupato = _occupati
+                      .contains(OrarioSlot.creaId(slot.dataOra, _barbiere));
+                  final libero = !occupato && !slot.dataOra.isBefore(adesso);
 
                   return ElevatedButton(
                     style: ElevatedButton.styleFrom(
@@ -285,8 +330,9 @@ class _CalendarioViewState extends State<CalendarioView> {
                       backgroundColor: selezionato
                           ? AppColors.inchiostro
                           : AppColors.cremaChiaro,
-                      foregroundColor:
-                          selezionato ? AppColors.crema : AppColors.inchiostro,
+                      foregroundColor: selezionato
+                          ? AppColors.crema
+                          : AppColors.inchiostro,
                       disabledBackgroundColor: AppColors.strisce,
                       disabledForegroundColor: const Color(0xFFB5A59D),
                       shape: RoundedRectangleBorder(

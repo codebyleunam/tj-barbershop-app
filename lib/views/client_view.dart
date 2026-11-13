@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../controllers/client_storage.dart';
 import '../models/client/client_model.dart';
 import '../theme/app_theme.dart';
 import 'servizio_view.dart';
@@ -28,6 +29,43 @@ class _ClientViewState extends State<ClientView> {
   late final TapGestureRecognizer _linkInformativa = TapGestureRecognizer()
     ..onTap = _mostraInformativa;
 
+  bool _privacy =
+      false; // l'informativa era già stata confermata su questo dispositivo
+  bool _salvato = false; // ci sono dati ricordati su questo dispositivo
+
+  @override
+  void initState() {
+    super.initState();
+    _caricaSalvato();
+  }
+
+  /// Se il cliente è già venuto, ricompila i campi.
+  Future<void> _caricaSalvato() async {
+    final c = await ClientStorage.carica();
+    final privacy = await ClientStorage.privacyAccettata();
+    if (!mounted || c == null) return;
+    setState(() {
+      _nome.text = c.nome;
+      _cognome.text = c.cognome;
+      _telefono.text = c.telefono;
+      _privacy = privacy;
+      _salvato = true;
+    });
+  }
+
+  /// Cancella i dati ricordati su questo dispositivo.
+  Future<void> _dimentica() async {
+    await ClientStorage.dimentica();
+    if (!mounted) return;
+    setState(() {
+      _nome.clear();
+      _cognome.clear();
+      _telefono.clear();
+      _privacy = false;
+      _salvato = false;
+    });
+  }
+
   @override
   void dispose() {
     _nome.dispose();
@@ -47,13 +85,16 @@ class _ClientViewState extends State<ClientView> {
         title: const Text('Informativa privacy'),
         content: const SingleChildScrollView(
           child: Text(
-            'Titolare del trattamento: [nome e contatti del barbiere]"Jhonne Da Silva Tinari'
+            'Titolare del trattamento: [nome e contatti del barbiere]\n\n'
             'Dati raccolti: nome, cognome e numero di telefono.\n\n'
             'Finalità: gestire la tua prenotazione e contattarti '
             'in caso di variazioni.\n\n'
             'Conservazione: [indica per quanto tempo].\n\n'
+            'Dati sul tuo dispositivo: per velocizzare le prossime prenotazioni '
+            'ricordiamo nome, cognome e telefono su questo dispositivo. '
+            'Puoi cancellarli in qualsiasi momento dalla schermata di registrazione.\n\n'
             'Diritti: puoi chiedere accesso, rettifica o cancellazione '
-            'dei tuoi dati scrivendo a [].',
+            'dei tuoi dati scrivendo a [contatto].',
           ),
         ),
         actions: [
@@ -74,7 +115,7 @@ class _ClientViewState extends State<ClientView> {
     return cifre.length < 8 ? 'Inserisci un numero di telefono valido' : null;
   }
 
-  void _avanti() {
+  Future<void> _avanti() async {
     if (!_formKey.currentState!.validate()) return;
 
     final cliente = ClientModel(
@@ -82,6 +123,10 @@ class _ClientViewState extends State<ClientView> {
       cognome: _cognome.text.trim(),
       telefono: _telefono.text.trim(),
     );
+
+    // Ricorda i dati su questo dispositivo (la casella dell'informativa è già stata validata)
+    await ClientStorage.salva(cliente, privacyAccettata: true);
+    if (!mounted) return;
 
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => ServizioView(client: cliente)),
@@ -132,8 +177,8 @@ class _ClientViewState extends State<ClientView> {
                   const SizedBox(height: 24),
                   const StepLabel(corrente: 1, totale: 3),
                   const SizedBox(height: 6),
-                  const Text(
-                    'Come ti chiami?',
+                  Text(
+                    _salvato ? 'Bentornato!' : 'Come ti chiami?',
                     style: TextStyle(
                       color: AppColors.inchiostro,
                       fontSize: 24,
@@ -186,7 +231,8 @@ class _ClientViewState extends State<ClientView> {
 
                   // Casella di presa visione dell'informativa (non preselezionata)
                   FormField<bool>(
-                    initialValue: false,
+                    key: ValueKey(_privacy),
+                    initialValue: _privacy,
                     validator: (v) => (v ?? false)
                         ? null
                         : 'Per continuare devi confermare di aver letto l\'informativa',
@@ -233,6 +279,16 @@ class _ClientViewState extends State<ClientView> {
                       ],
                     ),
                   ),
+                  if (_salvato)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: _dimentica,
+                        child: const Text(
+                          'Non sei tu? Cancella i dati salvati su questo dispositivo',
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

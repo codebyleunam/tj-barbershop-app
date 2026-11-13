@@ -4,18 +4,17 @@ import '../controllers/auth_service.dart';
 import '../controllers/booking_repository.dart';
 import '../controllers/calendar_manager.dart';
 import '../models/barber/barber_model.dart';
+import '../models/barber/orari_negozio.dart';
 import '../models/booking/booking_model.dart';
 import '../models/booking/orario_slot.dart';
 import '../theme/app_theme.dart';
 import 'widgets/app_background.dart';
 import 'widgets/responsive_body.dart';
 
-/// Area del barbiere: tabella degli appuntamenti di un giorno, con
-/// sposta (UPDATE) e annulla (DELETE). Legge e scrive tramite il BookingRepository.
-///
-/// ATTENZIONE: per ora è raggiungibile da un pulsante. Prima di pubblicare
-/// va protetta con un login (Firebase Authentication), altrimenti i clienti
-/// potrebbero vedere i dati degli altri.
+/// Area di Jhonne (amministratore): agenda del giorno a griglia.
+/// Righe = orari, colonne = barbieri. Toccando una cella occupata si vedono
+/// i dati del cliente e si può spostare (UPDATE) o annullare (DELETE).
+/// Legge e scrive tramite il BookingRepository (Firestore).
 class AdminView extends StatefulWidget {
   const AdminView({super.key});
 
@@ -25,34 +24,35 @@ class AdminView extends StatefulWidget {
 
 class _AdminViewState extends State<AdminView> {
   late DateTime _giorno;
-  String? _filtroBarbiere; // null = tutti
-  List<BookingModel> _prenotazioni = [];
+  Map<String, BookingModel> _perId = {}; // ID dello slot -> prenotazione
   bool _caricamento = true;
 
   @override
   void initState() {
     super.initState();
     final n = DateTime.now();
-    _giorno = DateTime(n.year, n.month, n.day);
+    DateTime g = DateTime(n.year, n.month, n.day);
+    while (!OrariNegozio.isAperto(g)) {
+      g = DateTime(g.year, g.month, g.day + 1);
+    }
+    _giorno = g;
     _carica();
   }
 
   Future<void> _carica() async {
     setState(() => _caricamento = true);
     try {
-      final lista = await BookingRepository.instance.prenotazioniDelGiorno(
-        _giorno,
-        barbiere: _filtroBarbiere,
-      );
+      final lista =
+          await BookingRepository.instance.prenotazioniDelGiorno(_giorno);
       if (!mounted) return;
       setState(() {
-        _prenotazioni = lista;
+        _perId = {for (final p in lista) p.slotId: p};
         _caricamento = false;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _prenotazioni = [];
+        _perId = {};
         _caricamento = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -83,6 +83,38 @@ class _AdminViewState extends State<AdminView> {
     _carica();
   }
 
+  // Dettagli della prenotazione toccata, con le azioni
+  Future<void> _dettagli(BookingModel p) async {
+    final azione = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.cremaChiaro,
+        title: Text('${_hhmm(p.dataOra)} · ${p.barbiere}'),
+        content: Text(
+          '${p.cliente.nomeCompleto}\n'
+          '${p.cliente.telefono}\n\n'
+          '${p.servizio.nome} · € ${p.servizio.prezzo.toStringAsFixed(2)}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('annulla'),
+            child: const Text('Annulla appuntamento'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop('sposta'),
+            child: const Text('Sposta'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Chiudi'),
+          ),
+        ],
+      ),
+    );
+    if (azione == 'annulla') await _annulla(p);
+    if (azione == 'sposta') await _sposta(p);
+  }
+
   // DELETE
   Future<void> _annulla(BookingModel p) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -109,8 +141,16 @@ class _AdminViewState extends State<AdminView> {
     );
     if (conferma != true) return;
 
-    await BookingRepository.instance.annulla(p.slotId);
-    messenger.showSnackBar(const SnackBar(content: Text('Prenotazione annullata')));
+    try {
+      await BookingRepository.instance.annulla(p.slotId);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Prenotazione annullata')),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Operazione non riuscita')),
+      );
+    }
     _carica();
   }
 
@@ -122,7 +162,8 @@ class _AdminViewState extends State<AdminView> {
         await BookingRepository.instance.idOccupati(p.dataOra, p.barbiere);
     final liberi = CalendarManager(p.dataOra)
         .slotList
-        .where((s) => !occupati.contains(OrarioSlot.creaId(s.dataOra, p.barbiere)))
+        .where((s) =>
+            !occupati.contains(OrarioSlot.creaId(s.dataOra, p.barbiere)))
         .toList();
     if (!mounted) return;
 
@@ -160,101 +201,138 @@ class _AdminViewState extends State<AdminView> {
     );
     if (nuova == null) return;
 
-    final ok = await BookingRepository.instance.sposta(p.slotId, nuova);
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(ok ? 'Prenotazione spostata' : 'Orario non disponibile'),
-      ),
-    );
+    try {
+      final ok = await BookingRepository.instance.sposta(p.slotId, nuova);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(ok ? 'Prenotazione spostata' : 'Orario non disponibile'),
+        ),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Operazione non riuscita')),
+      );
+    }
     _carica();
   }
 
-  Widget _filtri() {
-    return Wrap(
-      spacing: 8,
-      children: [
-        ChoiceChip(
-          label: const Text('Tutti'),
-          selected: _filtroBarbiere == null,
-          onSelected: (_) {
-            _filtroBarbiere = null;
-            _carica();
-          },
-        ),
-        for (final b in BarberService.barbieri)
-          ChoiceChip(
-            label: Text(b.nome),
-            selected: _filtroBarbiere == b.nome,
-            onSelected: (_) {
-              _filtroBarbiere = b.nome;
-              _carica();
-            },
+  // Una cella della griglia: occupata (nome e servizio) oppure libera
+  Widget _cella(DateTime dataOra, String barbiere) {
+    final p = _perId[OrarioSlot.creaId(dataOra, barbiere)];
+
+    return Padding(
+      padding: const EdgeInsets.all(3),
+      child: GestureDetector(
+        onTap: p == null ? null : () => _dettagli(p),
+        child: Container(
+          height: 54,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: p == null ? AppColors.cremaChiaro : AppColors.inchiostro,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: p == null ? AppColors.linea : AppColors.inchiostro,
+            ),
           ),
-      ],
+          child: p == null
+              ? const Center(
+                  child: Text(
+                    'libero',
+                    style: TextStyle(color: Color(0xFFB5A59D), fontSize: 12),
+                  ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      p.cliente.nomeCompleto,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.crema,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                    Text(
+                      p.servizio.nome,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.pesca,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
     );
   }
 
-  Widget _tabella() {
+  Widget _griglia() {
     if (_caricamento) {
       return const Padding(
         padding: EdgeInsets.all(32),
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    if (_prenotazioni.isEmpty) {
+
+    // Le righe sono gli slot del giorno (vuote la domenica, senza pausa pranzo)
+    final slots = CalendarManager(_giorno).slotList;
+    if (slots.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(32),
         child: Center(
           child: Text(
-            'Nessun appuntamento per questo giorno',
+            'Negozio chiuso in questo giorno',
             style: TextStyle(color: AppColors.testoSecondario),
           ),
         ),
       );
     }
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        headingTextStyle: const TextStyle(
-          color: AppColors.inchiostro,
-          fontWeight: FontWeight.bold,
-        ),
-        dataTextStyle: const TextStyle(color: AppColors.inchiostro),
-        columns: const [
-          DataColumn(label: Text('Ora')),
-          DataColumn(label: Text('Cliente')),
-          DataColumn(label: Text('Telefono')),
-          DataColumn(label: Text('Servizio')),
-          DataColumn(label: Text('Barbiere')),
-          DataColumn(label: Text('Azioni')),
-        ],
-        rows: [
-          for (final p in _prenotazioni)
-            DataRow(
-              cells: [
-                DataCell(Text(_hhmm(p.dataOra))),
-                DataCell(Text(p.cliente.nomeCompleto)),
-                DataCell(Text(p.cliente.telefono)),
-                DataCell(Text(p.servizio.nome)),
-                DataCell(Text(p.barbiere)),
-                DataCell(
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Sposta',
-                        icon: const Icon(Icons.edit_calendar_outlined),
-                        onPressed: () => _sposta(p),
+    final barbieri = BarberService.barbieri;
+
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        children: [
+          // Intestazione: nomi dei barbieri
+          Row(
+            children: [
+              const SizedBox(width: 52),
+              for (final b in barbieri)
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      b.nome,
+                      style: const TextStyle(
+                        color: AppColors.inchiostro,
+                        fontWeight: FontWeight.bold,
                       ),
-                      IconButton(
-                        tooltip: 'Annulla',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => _annulla(p),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          for (final s in slots)
+            Row(
+              children: [
+                SizedBox(
+                  width: 52,
+                  child: Text(
+                    _hhmm(s.dataOra),
+                    style: const TextStyle(
+                      color: AppColors.testoSecondario,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                for (final b in barbieri)
+                  Expanded(child: _cella(s.dataOra, b.nome)),
               ],
             ),
         ],
@@ -270,8 +348,13 @@ class _AdminViewState extends State<AdminView> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('AREA BARBIERE'),
+          title: const Text('AGENDA'),
           actions: [
+            IconButton(
+              tooltip: 'Aggiorna',
+              icon: const Icon(Icons.refresh),
+              onPressed: _carica,
+            ),
             IconButton(
               tooltip: 'Esci',
               icon: const Icon(Icons.logout),
@@ -284,9 +367,9 @@ class _AdminViewState extends State<AdminView> {
           ],
         ),
         body: ResponsiveBody(
-          maxWidth: 1000,
+          maxWidth: 800,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -316,18 +399,17 @@ class _AdminViewState extends State<AdminView> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                _filtri(),
-                const SizedBox(height: 16),
-                Text(
-                  '${_prenotazioni.length} appuntamenti',
-                  style: const TextStyle(color: AppColors.testoSecondario),
+                Padding(
+                  padding: const EdgeInsets.only(left: 12, bottom: 8),
+                  child: Text(
+                    '${_perId.length} appuntamenti',
+                    style: const TextStyle(color: AppColors.testoSecondario),
+                  ),
                 ),
-                const SizedBox(height: 8),
                 Container(
                   width: double.infinity,
                   decoration: AppTheme.card(),
-                  child: _tabella(),
+                  child: _griglia(),
                 ),
               ],
             ),

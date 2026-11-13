@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 /// Accesso del barbiere amministratore (email e password gestite da Firebase).
 /// Le credenziali NON stanno nel codice: l'utente si crea nella console Firebase
@@ -10,8 +11,19 @@ class AuthService {
   static String? get email => _auth.currentUser?.email;
 
   /// Restituisce null se l'accesso riesce, altrimenti il messaggio da mostrare.
-  static Future<String?> accedi(String email, String password) async {
+  /// [restaCollegato]: se true la sessione resta anche dopo aver chiuso il browser,
+  /// se false finisce alla chiusura della scheda (solo sul web).
+  static Future<String?> accedi(
+    String email,
+    String password, {
+    bool restaCollegato = true,
+  }) async {
     try {
+      if (kIsWeb) {
+        await _auth.setPersistence(
+          restaCollegato ? Persistence.LOCAL : Persistence.SESSION,
+        );
+      }
       await _auth.signInWithEmailAndPassword(
         email: email.trim(),
         password: password,
