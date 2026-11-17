@@ -20,3 +20,5 @@ android/app/release
 # iOS / macOS
 ios/Pods/
 macos/Pods/
+# Widget Preview related
+.widget_preview/
