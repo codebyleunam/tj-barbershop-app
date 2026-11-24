@@ -1,8 +1,8 @@
-import '../models/barber/orari_negozio.dart'; // se la classe sta in barber_model.dart, importa quel file
+import '../models/barber/orari_negozio.dart';
 import '../models/booking/orario_slot.dart';
 
-/// Gestisce gli slot orari di UN giorno (dalle 09:00 alle 18:00, ogni 30 minuti,
-/// escluso il pranzo 13:00-14:00 e la domenica).
+/// Genera gli slot di UN giorno, seguendo le regole di OrariNegozio
+/// (09:00-18:30, ogni 30 minuti, senza pausa pranzo e senza domenica).
 class CalendarManager {
   // Data attualmente selezionata
   DateTime _dataCorrente;
@@ -24,33 +24,13 @@ class CalendarManager {
   List<OrarioSlot> get slotList => List.unmodifiable(_slotDisponibili);
 
   void generaSlot() {
-    _slotDisponibili = [];
-
-    // Domenica: nessuno slot
-    if (!OrariNegozio.isAperto(_dataCorrente)) return;
-
-    for (int ora = OrariNegozio.ricezioneInizio;
-        ora < OrariNegozio.chiusura;
-        ora++) {
-      // Pausa pranzo: salta 13:00 e 13:30
-      if (OrariNegozio.isInPausa(ora)) continue;
-
-      for (final minuti in [0, 30]) {
-        final dataOra = DateTime(
-          _dataCorrente.year,
-          _dataCorrente.month,
-          _dataCorrente.day,
-          ora,
-          minuti,
-        );
-        _slotDisponibili.add(
-          OrarioSlot(
-            dataOra: dataOra,
-            disponibile: !_slotPrenotati.contains(dataOra),
-          ),
-        );
-      }
-    }
+    _slotDisponibili = [
+      for (final dataOra in OrariNegozio.orariSlot(_dataCorrente))
+        OrarioSlot(
+          dataOra: dataOra,
+          disponibile: !_slotPrenotati.contains(dataOra),
+        ),
+    ];
   }
 
   /// Cambia giorno e rigenera gli slot.

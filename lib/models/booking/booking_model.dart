@@ -6,8 +6,8 @@ import 'servizio_service.dart';
 class BookingModel {
   final ClientModel cliente;
   final ServizioItem servizio;
-  final String barbiere; // es. "Johnny" o "Jacopo"
-  final DateTime dataOra;
+  final String barbiere; // es. "Jhonne" o "Jacopo"
+  final DateTime dataOra; // orario di inizio
 
   const BookingModel({
     required this.cliente,
@@ -16,6 +16,14 @@ class BookingModel {
     required this.dataOra,
   });
 
-  /// ID unico della prenotazione = ID dello slot (data, ora, barbiere).
+  /// ID della prenotazione = ID del suo primo slot.
   String get slotId => OrarioSlot.creaId(dataOra, barbiere);
+
+  /// ID di tutti gli slot che la prenotazione occupa (1, 2, ... in base alla durata).
+  List<String> get slotIds =>
+      OrarioSlot.creaIds(dataOra, barbiere, servizio.slotNecessari);
+
+  /// Orario di fine dell'appuntamento.
+  DateTime get dataFine =>
+      dataOra.add(Duration(minutes: servizio.durataMinuti));
 }

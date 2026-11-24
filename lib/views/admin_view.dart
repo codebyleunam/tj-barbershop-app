@@ -24,7 +24,9 @@ class AdminView extends StatefulWidget {
 
 class _AdminViewState extends State<AdminView> {
   late DateTime _giorno;
-  Map<String, BookingModel> _perId = {}; // ID dello slot -> prenotazione
+  Map<String, BookingModel> _perId = {}; // ID del primo slot -> prenotazione
+  Map<String, BookingModel> _coperti =
+      {}; // ID di OGNI slot occupato -> prenotazione
   bool _caricamento = true;
 
   @override
@@ -47,17 +49,23 @@ class _AdminViewState extends State<AdminView> {
       if (!mounted) return;
       setState(() {
         _perId = {for (final p in lista) p.slotId: p};
+        _coperti = {
+          for (final p in lista)
+            for (final id in p.slotIds) id: p,
+        };
         _caricamento = false;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _perId = {};
+        _coperti = {};
         _caricamento = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Non hai i permessi per vedere le prenotazioni: serve il login.'),
+          content: Text(
+              'Non hai i permessi per vedere le prenotazioni: serve il login.'),
         ),
       );
     }
@@ -85,24 +93,76 @@ class _AdminViewState extends State<AdminView> {
 
   // Dettagli della prenotazione toccata, con le azioni
   Future<void> _dettagli(BookingModel p) async {
+    final corrente = p.barbiere.toLowerCase();
+
     final azione = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.cremaChiaro,
-        title: Text('${_hhmm(p.dataOra)} · ${p.barbiere}'),
-        content: Text(
-          '${p.cliente.nomeCompleto}\n'
-          '${p.cliente.telefono}\n\n'
-          '${p.servizio.nome} · € ${p.servizio.prezzo.toStringAsFixed(2)}',
+        title: Text('${_hhmm(p.dataOra)}–${_hhmm(p.dataFine)} · ${p.barbiere}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${p.cliente.nomeCompleto}\n'
+              '${p.cliente.telefono}\n\n'
+              '${p.servizio.nome} · € ${p.servizio.prezzo.toStringAsFixed(2)}',
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Barbiere',
+              style: TextStyle(
+                color: AppColors.inchiostro,
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: corrente == 'jhonne'
+                      ? FilledButton(
+                          onPressed: null,
+                          child: const Text('Jhonne'),
+                        )
+                      : OutlinedButton(
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop('jhonne'),
+                          child: const Text('Jhonne'),
+                        ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: corrente == 'jacopo'
+                      ? FilledButton(
+                          onPressed: null,
+                          child: const Text('Jacopo'),
+                        )
+                      : OutlinedButton(
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop('jacopo'),
+                          child: const Text('Jacopo'),
+                        ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.of(dialogContext).pop('orario'),
+                icon: const Icon(Icons.schedule, size: 18),
+                label: const Text('Cambia orario'),
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop('annulla'),
             child: const Text('Annulla appuntamento'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop('sposta'),
-            child: const Text('Sposta'),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
@@ -112,7 +172,34 @@ class _AdminViewState extends State<AdminView> {
       ),
     );
     if (azione == 'annulla') await _annulla(p);
-    if (azione == 'sposta') await _sposta(p);
+    if (azione == 'jhonne') await _impostaBarbiere(p, 'Jhonne');
+    if (azione == 'jacopo') await _impostaBarbiere(p, 'Jacopo');
+    if (azione == 'orario') await _sposta(p);
+  }
+
+  // UPDATE: assegna direttamente a Jhonne o Jacopo allo stesso orario
+  Future<void> _impostaBarbiere(BookingModel p, String nuovoBarbiere) async {
+    if (p.barbiere.toLowerCase() == nuovoBarbiere.toLowerCase()) return;
+    final messenger = ScaffoldMessenger.of(context);
+
+    try {
+      final ok = await BookingRepository.instance
+          .spostaBarbiere(p.slotId, nuovoBarbiere);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Appuntamento assegnato a $nuovoBarbiere'
+                : 'Slot già occupato per $nuovoBarbiere',
+          ),
+        ),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Operazione non riuscita')),
+      );
+    }
+    _carica();
   }
 
   // DELETE
@@ -160,11 +247,15 @@ class _AdminViewState extends State<AdminView> {
 
     final occupati =
         await BookingRepository.instance.idOccupati(p.dataOra, p.barbiere);
-    final liberi = CalendarManager(p.dataOra)
-        .slotList
-        .where((s) =>
-            !occupati.contains(OrarioSlot.creaId(s.dataOra, p.barbiere)))
-        .toList();
+    final propri = p.slotIds.toSet();
+    final liberi = CalendarManager(p.dataOra).slotList.where((s) {
+      if (!OrariNegozio.rientraInOrario(s.dataOra, p.servizio.durataMinuti)) {
+        return false;
+      }
+      final ids =
+          OrarioSlot.creaIds(s.dataOra, p.barbiere, p.servizio.slotNecessari);
+      return ids.every((id) => !occupati.contains(id) || propri.contains(id));
+    }).toList();
     if (!mounted) return;
 
     final nuova = await showDialog<DateTime>(
@@ -205,7 +296,8 @@ class _AdminViewState extends State<AdminView> {
       final ok = await BookingRepository.instance.sposta(p.slotId, nuova);
       messenger.showSnackBar(
         SnackBar(
-          content: Text(ok ? 'Prenotazione spostata' : 'Orario non disponibile'),
+          content:
+              Text(ok ? 'Prenotazione spostata' : 'Orario non disponibile'),
         ),
       );
     } catch (_) {
@@ -218,7 +310,9 @@ class _AdminViewState extends State<AdminView> {
 
   // Una cella della griglia: occupata (nome e servizio) oppure libera
   Widget _cella(DateTime dataOra, String barbiere) {
-    final p = _perId[OrarioSlot.creaId(dataOra, barbiere)];
+    final id = OrarioSlot.creaId(dataOra, barbiere);
+    final p = _coperti[id];
+    final inizio = p != null && p.slotId == id; // prima riga dell'appuntamento
 
     return Padding(
       padding: const EdgeInsets.all(3),
@@ -241,31 +335,41 @@ class _AdminViewState extends State<AdminView> {
                     style: TextStyle(color: Color(0xFFB5A59D), fontSize: 12),
                   ),
                 )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      p.cliente.nomeCompleto,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.crema,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
+              : !inizio
+                  ? Center(
+                      child: Text(
+                        '↳ ${p.cliente.nome}',
+                        style: const TextStyle(
+                          color: AppColors.pesca,
+                          fontSize: 11,
+                        ),
                       ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          p.cliente.nomeCompleto,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.crema,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                        Text(
+                          p.servizio.nome,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.pesca,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      p.servizio.nome,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.pesca,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
         ),
       ),
     );

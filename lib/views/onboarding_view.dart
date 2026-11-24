@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
 import '../controllers/auth_service.dart';
+import '../theme/app_theme.dart';
 import 'admin_login_view.dart';
 import 'admin_view.dart';
 import 'client_view.dart';
@@ -23,7 +23,7 @@ class OnboardingView extends StatelessWidget {
             final largo = box.maxWidth >= 800;
 
             final immagine = Image.asset(
-              'lib/assets/barber.jpeg',
+              'lib/assets/Jango.jpeg',
               fit: BoxFit.contain,
               errorBuilder: (context, error, stackTrace) => const Center(
                 child: Icon(
@@ -90,7 +90,7 @@ class OnboardingView extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    // Ingresso provvisorio all'area del barbiere (da proteggere con login)
+                    // Ingresso all'area amministratore protetto da login
                     TextButton(
                       onPressed: () {
                         Navigator.of(context).push(

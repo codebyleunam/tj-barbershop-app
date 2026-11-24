@@ -29,8 +29,7 @@ class _ClientViewState extends State<ClientView> {
   late final TapGestureRecognizer _linkInformativa = TapGestureRecognizer()
     ..onTap = _mostraInformativa;
 
-  bool _privacy =
-      false; // l'informativa era già stata confermata su questo dispositivo
+  bool _privacy = false; // l'informativa era già stata confermata su questo dispositivo
   bool _salvato = false; // ci sono dati ricordati su questo dispositivo
 
   @override

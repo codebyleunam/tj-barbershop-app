@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../controllers/auth_service.dart';
 import '../theme/app_theme.dart';
@@ -54,7 +55,10 @@ class _AdminLoginViewState extends State<AdminLoginView> {
       return;
     }
 
-    // Accesso riuscito: si apre la tabella degli appuntamenti
+    // Accesso riuscito: dice al browser di proporre di salvare email e password
+    TextInput.finishAutofillContext();
+
+    // Si apre la tabella degli appuntamenti
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const AdminView()),
     );
@@ -69,77 +73,80 @@ class _AdminLoginViewState extends State<AdminLoginView> {
         body: ResponsiveBody(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Area riservata',
-                    style: TextStyle(
-                      color: AppColors.inchiostro,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Accedi per gestire gli appuntamenti.',
-                    style: TextStyle(color: AppColors.testoSecondario),
-                  ),
-                  const SizedBox(height: 24),
-                  TextFormField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    textInputAction: TextInputAction.next,
-                    autofillHints: const [AutofillHints.email],
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      prefixIcon: Icon(Icons.mail_outline),
-                    ),
-                    validator: (v) => (v == null || !v.contains('@'))
-                        ? 'Inserisci un\'email valida'
-                        : null,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _password,
-                    obscureText: _nascondi,
-                    textInputAction: TextInputAction.done,
-                    autofillHints: const [AutofillHints.password],
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _nascondi ? Icons.visibility_off : Icons.visibility,
-                        ),
-                        onPressed: () => setState(() => _nascondi = !_nascondi),
+            child: AutofillGroup(
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Area riservata',
+                      style: TextStyle(
+                        color: AppColors.inchiostro,
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                    validator: (v) => (v == null || v.isEmpty)
-                        ? 'Inserisci la password'
-                        : null,
-                    onFieldSubmitted: (_) => _accedi(),
-                  ),
-                  const SizedBox(height: 8),
-                  CheckboxListTile(
-                    value: _restaCollegato,
-                    onChanged: (v) =>
-                        setState(() => _restaCollegato = v ?? true),
-                    title: const Text('Resta collegato'),
-                    controlAffinity: ListTileControlAffinity.leading,
-                    contentPadding: EdgeInsets.zero,
-                    activeColor: AppColors.inchiostro,
-                  ),
-                  if (_errore != null) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      _errore!,
-                      style: const TextStyle(color: Colors.redAccent),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Accedi per gestire gli appuntamenti.',
+                      style: TextStyle(color: AppColors.testoSecondario),
                     ),
+                    const SizedBox(height: 24),
+                    TextFormField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.username],
+                      decoration: const InputDecoration(
+                        labelText: 'Email',
+                        prefixIcon: Icon(Icons.mail_outline),
+                      ),
+                      validator: (v) => (v == null || !v.contains('@'))
+                          ? 'Inserisci un\'email valida'
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _password,
+                      obscureText: _nascondi,
+                      textInputAction: TextInputAction.done,
+                      autofillHints: const [AutofillHints.password],
+                      decoration: InputDecoration(
+                        labelText: 'Password',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _nascondi ? Icons.visibility_off : Icons.visibility,
+                          ),
+                          onPressed: () =>
+                              setState(() => _nascondi = !_nascondi),
+                        ),
+                      ),
+                      validator: (v) => (v == null || v.isEmpty)
+                          ? 'Inserisci la password'
+                          : null,
+                      onFieldSubmitted: (_) => _accedi(),
+                    ),
+                    const SizedBox(height: 8),
+                    CheckboxListTile(
+                      value: _restaCollegato,
+                      onChanged: (v) =>
+                          setState(() => _restaCollegato = v ?? true),
+                      title: const Text('Resta collegato'),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      activeColor: AppColors.inchiostro,
+                    ),
+                    if (_errore != null) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        _errore!,
+                        style: const TextStyle(color: Colors.redAccent),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

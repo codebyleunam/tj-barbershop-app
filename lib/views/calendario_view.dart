@@ -77,6 +77,16 @@ class _CalendarioViewState extends State<CalendarioView> {
     }
   }
 
+  /// Uno slot è prenotabile se il servizio scelto ci sta: finisce entro la chiusura,
+  /// non invade la pausa pranzo e TUTTI gli slot consecutivi che richiede sono liberi.
+  bool _disponibile(DateTime inizio, DateTime adesso) {
+    if (inizio.isBefore(adesso)) return false;
+    final s = widget.servizio;
+    if (!OrariNegozio.rientraInOrario(inizio, s.durataMinuti)) return false;
+    final ids = OrarioSlot.creaIds(inizio, _barbiere, s.slotNecessari);
+    return ids.every((id) => !_occupati.contains(id));
+  }
+
   String _formatOrario(DateTime dt) =>
       '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
 
@@ -130,7 +140,7 @@ class _CalendarioViewState extends State<CalendarioView> {
         title: const Text('Prenotazione confermata'),
         content: Text(
           '${widget.client.nomeCompleto}, ti aspettiamo\n'
-          '${loc.formatFullDate(slot.dataOra)} alle ${_formatOrario(slot.dataOra)}\n'
+          '${loc.formatFullDate(slot.dataOra)} dalle ${_formatOrario(slot.dataOra)} alle ${_formatOrario(prenotazione.dataFine)}\n'
           'con $_barbiere\n\n'
           '${widget.servizio.nome} · € ${widget.servizio.prezzo.toStringAsFixed(2)}',
           textAlign: TextAlign.center,
@@ -173,7 +183,7 @@ class _CalendarioViewState extends State<CalendarioView> {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              widget.servizio.nome,
+              '${widget.servizio.nome} · ${widget.servizio.durataMinuti} min',
               style: const TextStyle(
                 color: AppColors.crema,
                 fontWeight: FontWeight.bold,
@@ -319,9 +329,7 @@ class _CalendarioViewState extends State<CalendarioView> {
                   final selezionato = _slot?.dataOra == slot.dataOra;
 
                   // Occupato = il suo ID (data, ora, barbiere) è tra quelli presi
-                  final occupato = _occupati
-                      .contains(OrarioSlot.creaId(slot.dataOra, _barbiere));
-                  final libero = !occupato && !slot.dataOra.isBefore(adesso);
+                  final libero = _disponibile(slot.dataOra, adesso);
 
                   return ElevatedButton(
                     style: ElevatedButton.styleFrom(

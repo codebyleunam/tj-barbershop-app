@@ -28,6 +28,7 @@ class _ServizioViewState extends State<ServizioView> {
     if (n.contains('pulizia') || n.contains('collo')) return 'lotion.png';
     if (n.contains('taglio')) return 'scissors.png';
     if (n.contains('rasatura') || n.contains('boccia') || n.contains('barba')) {
+      if (n.contains("bambino")) return "scissors.png";
       return 'razor.png';
     }
     if (n.contains('colore') || n.contains('tinta')) return 'hair-color.png';
@@ -94,13 +95,25 @@ class _ServizioViewState extends State<ServizioView> {
                         _icona(servizio.nome),
                         const SizedBox(width: 16),
                         Expanded(
-                          child: Text(
-                            servizio.nome,
-                            style: const TextStyle(
-                              color: AppColors.inchiostro,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                servizio.nome,
+                                style: const TextStyle(
+                                  color: AppColors.inchiostro,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                '${servizio.durataMinuti} min',
+                                style: const TextStyle(
+                                  color: AppColors.testoSecondario,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         Text(
