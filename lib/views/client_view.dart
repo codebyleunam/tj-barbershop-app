@@ -29,7 +29,8 @@ class _ClientViewState extends State<ClientView> {
   late final TapGestureRecognizer _linkInformativa = TapGestureRecognizer()
     ..onTap = _mostraInformativa;
 
-  bool _privacy = false; // l'informativa era già stata confermata su questo dispositivo
+  bool _privacy =
+      false; // l'informativa era già stata confermata su questo dispositivo
   bool _salvato = false; // ci sono dati ricordati su questo dispositivo
 
   @override
@@ -74,26 +75,97 @@ class _ClientViewState extends State<ClientView> {
     super.dispose();
   }
 
-  // TESTO DI ESEMPIO: va sostituito con l'informativa vera,
-  // completa dei dati del titolare, e fatto verificare da chi se ne intende.
   void _mostraInformativa() {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.cremaChiaro,
-        title: const Text('Informativa privacy'),
-        content: const SingleChildScrollView(
-          child: Text(
-            'Titolare del trattamento: [nome e contatti del barbiere]\n\n'
-            'Dati raccolti: nome, cognome e numero di telefono.\n\n'
-            'Finalità: gestire la tua prenotazione e contattarti '
-            'in caso di variazioni.\n\n'
-            'Conservazione: [indica per quanto tempo].\n\n'
-            'Dati sul tuo dispositivo: per velocizzare le prossime prenotazioni '
-            'ricordiamo nome, cognome e telefono su questo dispositivo. '
-            'Puoi cancellarli in qualsiasi momento dalla schermata di registrazione.\n\n'
-            'Diritti: puoi chiedere accesso, rettifica o cancellazione '
-            'dei tuoi dati scrivendo a [contatto].',
+        title: const Text('Informativa sulla Privacy (GDPR)'),
+        content: const SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: SelectionArea(
+              child: Text(
+                'Ai sensi dell\'art. 13 del Regolamento (UE) 2016/679 (GDPR) e '
+                'del D.Lgs. 196/2003 (come modificato dal D.Lgs. 101/2018).\n'
+                'Ultimo aggiornamento: 25 novembre 2026\n\n'
+                '1. Titolare del trattamento\n'
+                'Jhonne Da Silva Tinari — TJ Barbershop\n'
+                'Sede operativa: Viale Angelico, 229, 00195 Roma (RM), Italia\n'
+                'Telefono: 375 921 8388 | E-mail: jhonne@tjbarbershop@gmail.com\n\n'
+                '2. Tipologie di dati personali raccolti\n'
+                '• Dati anagrafici e di contatto: nome, cognome e numero di '
+                'telefono forniti volontariamente per prenotare un appuntamento '
+                'presso il salone, gestire la propria prenotazione e ricevere '
+                'comunicazioni operative legate al servizio.\n'
+                '• Dati relativi alle prenotazioni: data, orario, servizio '
+                'richiesto e storico degli appuntamenti effettuati presso '
+                'TJ Barbershop.\n'
+                '• Dati tecnici di funzionamento e recapito notifiche: indirizzo '
+                'IP, identificativi tecnici del dispositivo (es. token per '
+                'notifiche push), modello del dispositivo, versione del '
+                'sistema operativo e log tecnici di errore strettamente '
+                'necessari alla sicurezza, all\'invio delle comunicazioni di '
+                'servizio e al corretto funzionamento dell\'applicazione.\n\n'
+                '3. Finalità e base giuridica del trattamento (art. 6 GDPR)\n'
+                '• Gestione degli appuntamenti e fornitura del servizio: '
+                'prenotazione, modifica o cancellazione degli appuntamenti in '
+                'salone e invio di conferme, aggiornamenti di stato o '
+                'promemoria strettamente legati all\'appuntamento tramite '
+                'notifiche push, SMS o WhatsApp, senza finalità promozionali '
+                'o pubblicitarie (esecuzione di un contratto o misure '
+                'precontrattuali, art. 6, par. 1, lett. b GDPR).\n'
+                '• Sicurezza e manutenzione dell\'applicazione: prevenire '
+                'abusi, accessi non autorizzati o malfunzionamenti tecnici e '
+                'garantire la stabilità del servizio (legittimo interesse del '
+                'Titolare, art. 6, par. 1, lett. f GDPR).\n'
+                '• Adempimenti normativi: ottemperare a obblighi di legge, '
+                'regolamenti o ordini delle autorità competenti (adempimento '
+                'di un obbligo legale, art. 6, par. 1, lett. c GDPR).\n\n'
+                '4. Modalità del trattamento e tempi di conservazione (art. 5 GDPR)\n'
+                'Il trattamento avviene mediante strumenti informatici e '
+                'telematici con misure di sicurezza adeguate a proteggere i '
+                'dati da accessi non autorizzati, perdita o divulgazione. '
+                'I dati anagrafici, di contatto e lo storico delle prenotazioni '
+                'sono conservati per il tempo necessario a gestire gli '
+                'appuntamenti e il rapporto continuativo con il cliente e, in '
+                'ogni caso, vengono cancellati senza ingiustificato ritardo su '
+                'richiesta dell\'utente o in caso di prolungata inattività, '
+                'salvi gli eventuali obblighi di conservazione previsti dalla '
+                'legge. I log tecnici di funzionamento e sicurezza sono '
+                'conservati per il breve periodo strettamente necessario alla '
+                'diagnostica e alla tutela dei sistemi.\n\n'
+                '5. Destinatari dei dati e trasferimenti extra-UE (artt. 28 e 44-49 GDPR)\n'
+                'I dati personali non vengono venduti, ceduti o diffusi a terzi '
+                'per scopi commerciali o pubblicitari. Possono essere trattati '
+                'esclusivamente da personale autorizzato del salone e da '
+                'fornitori di servizi tecnici strettamente necessari al '
+                'funzionamento dell\'app e all\'invio delle comunicazioni '
+                'operative (quali servizi di hosting, database, piattaforme '
+                'per notifiche push e gateway per l\'invio di messaggi SMS o '
+                'WhatsApp), designati Responsabili del trattamento ai sensi '
+                'dell\'art. 28 GDPR. Qualora alcuni fornitori tecnici trattino '
+                'dati al di fuori dello Spazio Economico Europeo (SEE), il '
+                'trasferimento avviene esclusivamente nel rispetto delle '
+                'garanzie previste dagli artt. 45 e 46 GDPR (decisioni di '
+                'adeguatezza o Clausole Contrattuali Standard).\n\n'
+                '6. Diritti dell\'interessato (artt. 15-22 GDPR)\n'
+                'In qualsiasi momento l\'utente può esercitare i diritti '
+                'previsti dal GDPR: accesso (art. 15), rettifica (art. 16), '
+                'cancellazione / "diritto all\'oblio" (art. 17), limitazione '
+                '(art. 18), portabilità (art. 20) e opposizione ai '
+                'trattamenti basati sul legittimo interesse (art. 21).\n'
+                'Per esercitare i propri diritti o chiedere la cancellazione '
+                'immediata dei dati è possibile scrivere a '
+                'jhonne@tjbarbershop.it oppure contattare il numero '
+                '375 921 8388.\n'
+                'Resta fermo il diritto di proporre reclamo all\'Autorità '
+                'Garante per la protezione dei dati personali '
+                '(www.garanteprivacy.it, art. 77 GDPR).\n\n'
+                '© 2026 TJ Barbershop — Documento informativo per TJ Barbershop App',
+                style: TextStyle(fontSize: 13.5, height: 1.4),
+              ),
+            ),
           ),
         ),
         actions: [

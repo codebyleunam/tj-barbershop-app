@@ -20,7 +20,7 @@ class ServizioService {
   static const List<ServizioItem> serviziDisponibili = [
     ServizioItem(nome: "Taglio e Barba", prezzo: 26.0, durataMinuti: 60),
     ServizioItem(
-        nome: "Taglio Forze Dell'Ordine", prezzo: 13.0, durataMinuti: 60),
+        nome: "Taglio Forze Dell'Ordine", prezzo: 13.0, durataMinuti: 30),
     ServizioItem(nome: "Taglio Bambino", prezzo: 10.0, durataMinuti: 30),
     ServizioItem(nome: "Barba Tradizionale", prezzo: 13.0, durataMinuti: 30),
     ServizioItem(
