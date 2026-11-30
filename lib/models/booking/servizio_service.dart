@@ -19,8 +19,10 @@ class ServizioService {
   // Lista statica con tutti i servizi, i prezzi in euro e le durate in minuti
   static const List<ServizioItem> serviziDisponibili = [
     ServizioItem(nome: "Taglio e Barba", prezzo: 26.0, durataMinuti: 60),
+    ServizioItem(nome: "Taglio T.J.", prezzo: 18.0, durataMinuti: 30),
     ServizioItem(
         nome: "Taglio Forze Dell'Ordine", prezzo: 13.0, durataMinuti: 30),
+    ServizioItem(nome: "Taglio Over 70", prezzo: 15.0, durataMinuti: 15),
     ServizioItem(nome: "Taglio Bambino", prezzo: 10.0, durataMinuti: 30),
     ServizioItem(nome: "Barba Tradizionale", prezzo: 13.0, durataMinuti: 30),
     ServizioItem(

@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../controllers/auth_service.dart';
 import '../theme/app_theme.dart';
-import 'admin_login_view.dart';
-import 'admin_view.dart';
 import 'client_view.dart';
 
 /// PASSO 0: benvenuto.
-/// Su telefono: immagine sopra e testo sotto.
+/// Su telefono: immagine sopra e testo + pulsante centrati verticalmente sotto.
 /// Su schermi larghi (web, tablet): immagine a sinistra e testo a destra.
 /// Sfondo crema uniforme: barber.png ha già le sue strisce disegnate.
 class OnboardingView extends StatelessWidget {
@@ -35,7 +32,7 @@ class OnboardingView extends StatelessWidget {
             );
 
             final testo = Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
                 child: Column(
@@ -51,7 +48,7 @@ class OnboardingView extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Prenota il tuo appuntamento in pochi tocchi: scegli il servizio e l\'orario che preferisci.',
+                      'Prenota il tuo appuntamento in pochi tocchi: scegli il servizio e l\'orario che preferisci. Ti aspettiamo in poltrona',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: AppColors.testoSecondario,
@@ -80,30 +77,13 @@ class OnboardingView extends StatelessWidget {
                           );
                         },
                         child: const Text(
-                          'Inizia',
+                          'Prenota',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 0.5,
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    // Ingresso all'area amministratore protetto da login
-                    TextButton(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => AuthService.loggato
-                                ? const AdminView()
-                                : const AdminLoginView(),
-                          ),
-                        );
-                      },
-                      child: const Text(
-                        'Area barbiere',
-                        style: TextStyle(color: AppColors.testoSecondario),
                       ),
                     ),
                   ],
@@ -128,8 +108,19 @@ class OnboardingView extends StatelessWidget {
 
             return Column(
               children: [
-                Expanded(child: immagine),
-                testo,
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: immagine,
+                  ),
+                ),
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      child: testo,
+                    ),
+                  ),
+                ),
               ],
             );
           },

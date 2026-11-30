@@ -45,6 +45,7 @@ class FirestoreBookingRepository implements BookingRepository {
         'prezzo': p.servizio.prezzo,
         'durata': p.servizio.durataMinuti,
         'barbiere': p.barbiere,
+        'metodoPagamento': p.metodoPagamento.name,
         'giorno': _chiaveGiorno(p.dataOra),
         'dataOra': Timestamp.fromDate(p.dataOra),
         'creataIl': FieldValue.serverTimestamp(),
@@ -64,6 +65,8 @@ class FirestoreBookingRepository implements BookingRepository {
         ),
         barbiere: m['barbiere'] as String,
         dataOra: (m['dataOra'] as Timestamp).toDate(),
+        metodoPagamento:
+            MetodoPagamento.daStringa(m['metodoPagamento'] as String?),
       );
 
   Map<String, dynamic> _mappaDocumento(Object? raw) {
@@ -123,6 +126,37 @@ class FirestoreBookingRepository implements BookingRepository {
     return lista;
   }
 
+  /// READ: storico prenotazioni di un cliente filtrato per numero di telefono.
+  Future<List<BookingModel>> prenotazioniCliente(String telefono) async {
+    final pulito = telefono.trim();
+    if (pulito.isEmpty) return [];
+
+    final snap =
+        await _pren.where('telefono', isEqualTo: pulito).limit(30).get();
+
+    final lista =
+        snap.docs.map((d) => _daMappa(_mappaDocumento(d.data()))).toList();
+    lista.sort((a, b) => b.dataOra.compareTo(a.dataOra));
+    return lista;
+  }
+
+  /// STREAM: osserva in tempo reale le prenotazioni del cliente per il badge.
+  Stream<List<BookingModel>> osservaPrenotazioniCliente(String telefono) {
+    final pulito = telefono.trim();
+    if (pulito.isEmpty) return Stream.value([]);
+
+    return _pren
+        .where('telefono', isEqualTo: pulito)
+        .limit(30)
+        .snapshots()
+        .map((snap) {
+      final lista =
+          snap.docs.map((d) => _daMappa(_mappaDocumento(d.data()))).toList();
+      lista.sort((a, b) => b.dataOra.compareTo(a.dataOra));
+      return lista;
+    });
+  }
+
   /// UPDATE: sposta a un altro orario di inizio. Libera i vecchi slot e blocca i nuovi.
   @override
   Future<bool> sposta(String slotId, DateTime nuovaDataOra) {
@@ -137,6 +171,7 @@ class FirestoreBookingRepository implements BookingRepository {
         servizio: vecchia.servizio,
         barbiere: vecchia.barbiere,
         dataOra: nuovaDataOra,
+        metodoPagamento: vecchia.metodoPagamento,
       );
       if (!OrariNegozio.rientraInOrario(
         nuovaDataOra,
@@ -182,6 +217,7 @@ class FirestoreBookingRepository implements BookingRepository {
       servizio: vecchia.servizio,
       barbiere: nuovoBarbiere,
       dataOra: vecchia.dataOra,
+      metodoPagamento: vecchia.metodoPagamento,
     );
 
     final creata = await crea(nuova);
@@ -189,6 +225,19 @@ class FirestoreBookingRepository implements BookingRepository {
 
     await annulla(slotId);
     return true;
+  }
+
+  /// UPDATE: aggiorna il metodo di pagamento (e opzionalmente lo stato di blocco).
+  Future<void> aggiornaPagamento(
+    String slotId,
+    MetodoPagamento metodo, {
+    bool? bloccato,
+  }) async {
+    final dati = <String, dynamic>{
+      'metodoPagamento': metodo.name,
+      if (bloccato != null) 'pagamentoBloccato': bloccato,
+    };
+    await _pren.doc(slotId).update(dati);
   }
 
   /// DELETE: annulla la prenotazione e libera tutti i suoi slot.
@@ -204,5 +253,21 @@ class FirestoreBookingRepository implements BookingRepository {
     }
     batch.delete(_pren.doc(slotId));
     await batch.commit();
+  }
+
+  /// DELETE (lato cliente): elimina prenotazione e slot senza eseguire una .get(),
+  /// rispettando le Firestore Rules che limitano `allow get` al solo admin.
+  Future<bool> annullaDaCliente(BookingModel p) async {
+    try {
+      final batch = _db.batch();
+      for (final id in p.slotIds) {
+        batch.delete(_slot.doc(id));
+      }
+      batch.delete(_pren.doc(p.slotId));
+      await batch.commit();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }

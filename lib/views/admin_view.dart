@@ -3,17 +3,19 @@ import 'package:flutter/material.dart';
 import '../controllers/auth_service.dart';
 import '../controllers/booking_repository.dart';
 import '../controllers/calendar_manager.dart';
+import '../controllers/firestore_booking_repository.dart';
 import '../models/barber/barber_model.dart';
 import '../models/barber/orari_negozio.dart';
 import '../models/booking/booking_model.dart';
 import '../models/booking/orario_slot.dart';
 import '../theme/app_theme.dart';
+import 'servizio_view.dart';
 import 'widgets/app_background.dart';
 import 'widgets/responsive_body.dart';
 
 /// Area di Jhonne (amministratore): agenda del giorno a griglia.
 /// Righe = orari, colonne = barbieri. Toccando una cella occupata si vedono
-/// i dati del cliente e si può spostare (UPDATE) o annullare (DELETE).
+/// i dati del cliente, il metodo di pagamento e si può spostare (UPDATE) o annullare (DELETE).
 /// Legge e scrive tramite il BookingRepository (Firestore).
 class AdminView extends StatefulWidget {
   const AdminView({super.key});
@@ -91,90 +93,262 @@ class _AdminViewState extends State<AdminView> {
     _carica();
   }
 
-  // Dettagli della prenotazione toccata, con le azioni
-  Future<void> _dettagli(BookingModel p) async {
-    final corrente = p.barbiere.toLowerCase();
+  FirestoreBookingRepository? get _firestoreRepo {
+    final repo = BookingRepository.instance;
+    return repo is FirestoreBookingRepository ? repo : null;
+  }
 
-    final azione = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.cremaChiaro,
-        title: Text('${_hhmm(p.dataOra)}–${_hhmm(p.dataFine)} · ${p.barbiere}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${p.cliente.nomeCompleto}\n'
-              '${p.cliente.telefono}\n\n'
-              '${p.servizio.nome} · € ${p.servizio.prezzo.toStringAsFixed(2)}',
+  Widget _contatoreVisiteCliente(
+    BookingModel p,
+    BuildContext dialogContext,
+  ) {
+    final repo = _firestoreRepo;
+    final telefono = p.cliente.telefono.trim();
+    if (repo == null || telefono.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return StreamBuilder<List<BookingModel>>(
+      stream: repo.osservaPrenotazioniCliente(telefono),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return const SizedBox.shrink();
+        }
+        final visite = snapshot.data!;
+        final totale = visite.length;
+        final testo = totale == 1 ? '1 visita totale' : '$totale visite totali';
+
+        return InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            Navigator.of(dialogContext).pop();
+            Navigator.of(this.context)
+                .push(
+                  MaterialPageRoute(
+                    builder: (_) => StoricoVisiteView(
+                      client: p.cliente,
+                      telefono: telefono,
+                      repository: repo,
+                    ),
+                  ),
+                )
+                .then((_) => _carica());
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: AppColors.crema,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.linea),
             ),
-            const SizedBox(height: 16),
-            const Text(
-              'Barbiere',
-              style: TextStyle(
-                color: AppColors.inchiostro,
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: corrente == 'jhonne'
-                      ? FilledButton(
-                          onPressed: null,
-                          child: const Text('Jhonne'),
-                        )
-                      : OutlinedButton(
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop('jhonne'),
-                          child: const Text('Jhonne'),
-                        ),
+                const Icon(
+                  Icons.history,
+                  size: 15,
+                  color: AppColors.inchiostro,
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: corrente == 'jacopo'
-                      ? FilledButton(
-                          onPressed: null,
-                          child: const Text('Jacopo'),
-                        )
-                      : OutlinedButton(
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop('jacopo'),
-                          child: const Text('Jacopo'),
-                        ),
+                const SizedBox(width: 6),
+                Text(
+                  testo,
+                  style: const TextStyle(
+                    color: AppColors.inchiostro,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(
+                  Icons.chevron_right,
+                  size: 16,
+                  color: AppColors.testoSecondario,
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () => Navigator.of(dialogContext).pop('orario'),
-                icon: const Icon(Icons.schedule, size: 18),
-                label: const Text('Cambia orario'),
+          ),
+        );
+      },
+    );
+  }
+
+  // Dettagli della prenotazione toccata, con le azioni
+  Future<void> _dettagli(BookingModel p) async {
+    final corrente = p.barbiere.toLowerCase();
+    MetodoPagamento metodoCorrente = p.metodoPagamento;
+
+    final azione = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.cremaChiaro,
+          title:
+              Text('${_hhmm(p.dataOra)}–${_hhmm(p.dataFine)} · ${p.barbiere}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${p.cliente.nomeCompleto}\n'
+                '${p.cliente.telefono}\n\n'
+                '${p.servizio.nome} · € ${p.servizio.prezzo.toStringAsFixed(2)}\n'
+                'Pagamento: ${metodoCorrente.etichetta}',
               ),
+              const SizedBox(height: 10),
+              _contatoreVisiteCliente(p, dialogContext),
+              const SizedBox(height: 16),
+              const Text(
+                'Metodo di pagamento',
+                style: TextStyle(
+                  color: AppColors.inchiostro,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: metodoCorrente == MetodoPagamento.contanti
+                        ? FilledButton(
+                            onPressed: null,
+                            child: const Text('Contanti'),
+                          )
+                        : OutlinedButton(
+                            onPressed: () {
+                              setDialogState(
+                                () => metodoCorrente = MetodoPagamento.contanti,
+                              );
+                              Navigator.of(dialogContext).pop('pag_contanti');
+                            },
+                            child: const Text('Contanti'),
+                          ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: metodoCorrente == MetodoPagamento.carta
+                        ? FilledButton(
+                            onPressed: null,
+                            child: const Text('Carta'),
+                          )
+                        : OutlinedButton(
+                            onPressed: () {
+                              setDialogState(
+                                () => metodoCorrente = MetodoPagamento.carta,
+                              );
+                              Navigator.of(dialogContext).pop('pag_carta');
+                            },
+                            child: const Text('Carta'),
+                          ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Barbiere',
+                style: TextStyle(
+                  color: AppColors.inchiostro,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: corrente == 'jhonne'
+                        ? FilledButton(
+                            onPressed: null,
+                            child: const Text('Jhonne'),
+                          )
+                        : OutlinedButton(
+                            onPressed: () =>
+                                Navigator.of(dialogContext).pop('jhonne'),
+                            child: const Text('Jhonne'),
+                          ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: corrente == 'jacopo'
+                        ? FilledButton(
+                            onPressed: null,
+                            child: const Text('Jacopo'),
+                          )
+                        : OutlinedButton(
+                            onPressed: () =>
+                                Navigator.of(dialogContext).pop('jacopo'),
+                            child: const Text('Jacopo'),
+                          ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(dialogContext).pop('orario'),
+                  icon: const Icon(Icons.schedule, size: 18),
+                  label: const Text('Cambia orario'),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop('annulla'),
+              child: const Text('Annulla appuntamento'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Chiudi'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop('annulla'),
-            child: const Text('Annulla appuntamento'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Chiudi'),
-          ),
-        ],
       ),
     );
     if (azione == 'annulla') await _annulla(p);
+    if (azione == 'pag_contanti') {
+      await _impostaPagamento(p, MetodoPagamento.contanti);
+    }
+    if (azione == 'pag_carta') {
+      await _impostaPagamento(p, MetodoPagamento.carta);
+    }
     if (azione == 'jhonne') await _impostaBarbiere(p, 'Jhonne');
     if (azione == 'jacopo') await _impostaBarbiere(p, 'Jacopo');
     if (azione == 'orario') await _sposta(p);
+  }
+
+  // UPDATE: aggiorna il metodo di pagamento su Firestore se il repository lo supporta
+  Future<void> _impostaPagamento(
+    BookingModel p,
+    MetodoPagamento nuovoMetodo,
+  ) async {
+    if (p.metodoPagamento == nuovoMetodo) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = BookingRepository.instance;
+
+    if (repo is! FirestoreBookingRepository) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Modifica pagamento disponibile solo su Firestore'),
+        ),
+      );
+      return;
+    }
+
+    try {
+      await repo.aggiornaPagamento(p.slotId, nuovoMetodo);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Pagamento impostato su ${nuovoMetodo.etichetta}'),
+        ),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Operazione non riuscita')),
+      );
+    }
+    _carica();
   }
 
   // UPDATE: assegna direttamente a Jhonne o Jacopo allo stesso orario
@@ -308,7 +482,7 @@ class _AdminViewState extends State<AdminView> {
     _carica();
   }
 
-  // Una cella della griglia: occupata (nome e servizio) oppure libera
+  // Una cella della griglia: occupata (nome, servizio e pagamento) oppure libera
   Widget _cella(DateTime dataOra, String barbiere) {
     final id = OrarioSlot.creaId(dataOra, barbiere);
     final p = _coperti[id];
@@ -360,7 +534,7 @@ class _AdminViewState extends State<AdminView> {
                           ),
                         ),
                         Text(
-                          p.servizio.nome,
+                          '${p.servizio.nome} · ${p.metodoPagamento.etichetta}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(

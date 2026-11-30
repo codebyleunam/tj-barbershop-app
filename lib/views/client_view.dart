@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../controllers/client_storage.dart';
 import '../models/client/client_model.dart';
 import '../theme/app_theme.dart';
+import 'admin_login_view.dart';
 import 'servizio_view.dart';
 import 'widgets/app_background.dart';
 import 'widgets/primary_button.dart';
@@ -25,6 +26,9 @@ class _ClientViewState extends State<ClientView> {
   final _cognome = TextEditingController();
   final _telefono = TextEditingController();
 
+  int _tapAdmin = 0;
+  DateTime? _ultimoTapAdmin;
+
   // Il link "informativa privacy" dentro il testo della casella
   late final TapGestureRecognizer _linkInformativa = TapGestureRecognizer()
     ..onTap = _mostraInformativa;
@@ -37,6 +41,23 @@ class _ClientViewState extends State<ClientView> {
   void initState() {
     super.initState();
     _caricaSalvato();
+  }
+
+  void _onTapDiscretoAdmin() {
+    final ora = DateTime.now();
+    if (_ultimoTapAdmin == null ||
+        ora.difference(_ultimoTapAdmin!) > const Duration(milliseconds: 800)) {
+      _tapAdmin = 0;
+    }
+    _ultimoTapAdmin = ora;
+    _tapAdmin++;
+
+    if (_tapAdmin >= 3) {
+      _tapAdmin = 0;
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const AdminLoginView()),
+      );
+    }
   }
 
   /// Se il cliente è già venuto, ricompila i campi.
@@ -92,7 +113,7 @@ class _ClientViewState extends State<ClientView> {
                 '1. Titolare del trattamento\n'
                 'Jhonne Da Silva Tinari — TJ Barbershop\n'
                 'Sede operativa: Viale Angelico, 229, 00195 Roma (RM), Italia\n'
-                'Telefono: 375 921 8388 | E-mail: jhonne@tjbarbershop@gmail.com\n\n'
+                'Telefono: 375 921 8388 | E-mail: jhonne.tjbarbershop@gmail.com\n\n'
                 '2. Tipologie di dati personali raccolti\n'
                 '• Dati anagrafici e di contatto: nome, cognome e numero di '
                 'telefono forniti volontariamente per prenotare un appuntamento '
@@ -157,7 +178,7 @@ class _ClientViewState extends State<ClientView> {
                 'trattamenti basati sul legittimo interesse (art. 21).\n'
                 'Per esercitare i propri diritti o chiedere la cancellazione '
                 'immediata dei dati è possibile scrivere a '
-                'jhonne@tjbarbershop.it oppure contattare il numero '
+                'jhonne.tjbarbershop@gmail.com oppure contattare il numero '
                 '375 921 8388.\n'
                 'Resta fermo il diritto di proporre reclamo all\'Autorità '
                 'Garante per la protezione dei dati personali '
@@ -219,27 +240,31 @@ class _ClientViewState extends State<ClientView> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Center(
-                    child: Container(
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Color.fromRGBO(30, 36, 31, 0.15),
-                            blurRadius: 18,
-                            offset: Offset(0, 8),
-                          ),
-                        ],
-                      ),
-                      child: ClipOval(
-                        child: Image.asset(
-                          'lib/assets/barber1.png',
-                          height: 110,
-                          width: 110,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              const CircleAvatar(
-                            radius: 55,
-                            child: Icon(Icons.person, size: 48),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _onTapDiscretoAdmin,
+                      child: Container(
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Color.fromRGBO(30, 36, 31, 0.15),
+                              blurRadius: 18,
+                              offset: Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: ClipOval(
+                          child: Image.asset(
+                            'lib/assets/barber1.png',
+                            height: 110,
+                            width: 110,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) =>
+                                const CircleAvatar(
+                              radius: 55,
+                              child: Icon(Icons.person, size: 48),
+                            ),
                           ),
                         ),
                       ),

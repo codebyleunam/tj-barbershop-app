@@ -39,7 +39,8 @@ class _CalendarioViewState extends State<CalendarioView> {
   late DateTime _giorno;
   OrarioSlot? _slot;
   String _barbiere = BarberService.barbieri.first.nome;
-  Set<String> _occupati = {}; // ID degli slot già presi (barbiere e giorno scelti)
+  Set<String> _occupati =
+      {}; // ID degli slot già presi (barbiere e giorno scelti)
 
   @override
   void initState() {
@@ -71,7 +72,8 @@ class _CalendarioViewState extends State<CalendarioView> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Impossibile leggere gli orari. Controlla la connessione.'),
+          content:
+              Text('Impossibile leggere gli orari. Controlla la connessione.'),
         ),
       );
     }
@@ -98,6 +100,92 @@ class _CalendarioViewState extends State<CalendarioView> {
     final navigator = Navigator.of(context);
     final loc = MaterialLocalizations.of(context);
 
+    final fineStimata =
+        slot.dataOra.add(Duration(minutes: widget.servizio.durataMinuti));
+    String metodoPagamento = 'contanti';
+
+    final confermato = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.cremaChiaro,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: const Text('Riepilogo prenotazione'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${widget.client.nomeCompleto}\n'
+                '${loc.formatFullDate(slot.dataOra)}\n'
+                'Dalle ${_formatOrario(slot.dataOra)} alle ${_formatOrario(fineStimata)} con $_barbiere\n\n'
+                '${widget.servizio.nome} · € ${widget.servizio.prezzo.toStringAsFixed(2)}',
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Contanti o Carta?',
+                style: TextStyle(
+                  color: AppColors.inchiostro,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: metodoPagamento == 'contanti'
+                        ? FilledButton(
+                            onPressed: () => setDialogState(
+                              () => metodoPagamento = 'contanti',
+                            ),
+                            child: const Text('Contanti'),
+                          )
+                        : OutlinedButton(
+                            onPressed: () => setDialogState(
+                              () => metodoPagamento = 'contanti',
+                            ),
+                            child: const Text('Contanti'),
+                          ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: metodoPagamento == 'carta'
+                        ? FilledButton(
+                            onPressed: () => setDialogState(
+                              () => metodoPagamento = 'carta',
+                            ),
+                            child: const Text('Carta'),
+                          )
+                        : OutlinedButton(
+                            onPressed: () => setDialogState(
+                              () => metodoPagamento = 'carta',
+                            ),
+                            child: const Text('Carta'),
+                          ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Annulla'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Conferma'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confermato != true || !mounted) return;
+
     final prenotazione = BookingModel(
       cliente: widget.client,
       servizio: widget.servizio,
@@ -112,7 +200,8 @@ class _CalendarioViewState extends State<CalendarioView> {
       if (!mounted) return;
       messenger.showSnackBar(
         const SnackBar(
-          content: Text('Prenotazione non riuscita. Controlla la connessione e riprova.'),
+          content: Text(
+              'Prenotazione non riuscita. Controlla la connessione e riprova.'),
         ),
       );
       return;
@@ -130,6 +219,9 @@ class _CalendarioViewState extends State<CalendarioView> {
       return;
     }
 
+    final etichettaPagamento =
+        metodoPagamento == 'carta' ? 'Carta' : 'Contanti';
+
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -142,7 +234,8 @@ class _CalendarioViewState extends State<CalendarioView> {
           '${widget.client.nomeCompleto}, ti aspettiamo\n'
           '${loc.formatFullDate(slot.dataOra)} dalle ${_formatOrario(slot.dataOra)} alle ${_formatOrario(prenotazione.dataFine)}\n'
           'con $_barbiere\n\n'
-          '${widget.servizio.nome} · € ${widget.servizio.prezzo.toStringAsFixed(2)}',
+          '${widget.servizio.nome} · € ${widget.servizio.prezzo.toStringAsFixed(2)}\n'
+          'Pagamento: $etichettaPagamento',
           textAlign: TextAlign.center,
         ),
         actionsAlignment: MainAxisAlignment.center,
@@ -217,7 +310,8 @@ class _CalendarioViewState extends State<CalendarioView> {
                   onTap: () {
                     setState(() {
                       _barbiere = b.nome;
-                      _slot = null; // gli orari di un barbiere non valgono per l'altro
+                      _slot =
+                          null; // gli orari di un barbiere non valgono per l'altro
                     });
                     _caricaOccupati();
                   },
@@ -280,7 +374,8 @@ class _CalendarioViewState extends State<CalendarioView> {
           child: CalendarDatePicker(
             initialDate: _giorno,
             firstDate: _oggi,
-            lastDate: DateTime(_oggi.year + 1, 12, 31), // fino a fine anno prossimo
+            lastDate:
+                DateTime(_oggi.year + 1, 12, 31), // fino a fine anno prossimo
             selectableDayPredicate: OrariNegozio.isAperto,
             onDateChanged: (d) {
               setState(() {
@@ -338,9 +433,8 @@ class _CalendarioViewState extends State<CalendarioView> {
                       backgroundColor: selezionato
                           ? AppColors.inchiostro
                           : AppColors.cremaChiaro,
-                      foregroundColor: selezionato
-                          ? AppColors.crema
-                          : AppColors.inchiostro,
+                      foregroundColor:
+                          selezionato ? AppColors.crema : AppColors.inchiostro,
                       disabledBackgroundColor: AppColors.strisce,
                       disabledForegroundColor: const Color(0xFFB5A59D),
                       shape: RoundedRectangleBorder(
