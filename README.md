@@ -1,0 +1,1 @@
+Release APK only
